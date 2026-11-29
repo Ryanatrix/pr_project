@@ -32,7 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.config import patient_dir
 from src.data_io import list_patients, load_patient
 from src.mrf2d import (DEFAULT_REGIONS, fit_class_models, is_zero_beta, loglik_image,
-                       prepare_volume, region_predictions, run_gibbs, softmax_marginals)
+                       context_name, parse_context_spec, prepare_volume, region_predictions,
+                       run_gibbs, softmax_marginals)
 
 
 def spec_name(b):
@@ -91,7 +92,8 @@ def main():
     ap.add_argument("--norm", choices=["zscore", "robust"], default="robust")
     ap.add_argument("--healthy-components", type=int, default=8)
     ap.add_argument("--tumour-components", type=int, default=2)
-    ap.add_argument("--context", type=int, default=5, help="local-mean window size; 0 = off")
+    ap.add_argument("--context", default="5",
+                    help="local-mean window size (e.g. 7) or multi-scale windows (e.g. 3+7)")
     ap.add_argument("--prior-power", type=float, default=1.0)
     ap.add_argument("--betas", type=float, nargs="+", default=[0, 0.2, 0.4, 0.6, 0.8, 1.0],
                     help="plain Potts values to try")
@@ -107,7 +109,10 @@ def main():
     ap.add_argument("--burn", type=int, default=50)
     ap.add_argument("--samples", type=int, default=100)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--validation-only", action="store_true",
+                    help="stop after validation; do not evaluate any test patients")
     args = ap.parse_args()
+    args.context = parse_context_spec(args.context)
 
     potts = sorted(set(args.betas) | {0.0})
     hier = [t for t in itertools.product(args.bw, args.bc, args.be)] if args.hier else []
@@ -122,7 +127,7 @@ def main():
     test = ids[args.n_train + args.n_val:need]
     print(f"train {train}\nvalidation {val}\ntest {test}  (disjoint)")
     print(f"likelihood: {args.norm} normalisation, healthy mixture M={args.healthy_components}, "
-          f"tumour mixture {args.tumour_components}, context window {args.context}, "
+          f"tumour mixture {args.tumour_components}, context window {context_name(args.context)}, "
           f"prior^{args.prior_power}")
     print(f"priors tried: {len(potts)} Potts values and {len(hier)} hierarchical triples\n")
 
@@ -157,6 +162,10 @@ def main():
         best_hier = specs[n_p + int(np.argmax(val_mean[n_p:].mean(axis=1)))]
         chosen.append(best_hier)
     print("\nchosen on validation: " + (", ".join(spec_name(b) for b in chosen[1:]) or "none (no prior won)"))
+
+    if args.validation_only:
+        print("\nvalidation-only mode: test patients were not evaluated")
+        return
 
     print(f"\nTEST patients {test}: none vs the chosen priors  (used once)")
     test_rows = []

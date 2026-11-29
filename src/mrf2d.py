@@ -34,6 +34,33 @@ from .data_io import load_patient
 DEFAULT_REGIONS = {"whole": (1, 2, 3, 4), "core": (1, 3, 4), "enhancing": (4,)}
 
 
+def parse_context_spec(value):
+    """Parse a context window or a multi-scale specification such as ``"3+7"``.
+
+    Returns an int for one window, a tuple for multiple windows, and 0 for no context.
+    """
+    if isinstance(value, (tuple, list)):
+        values = tuple(int(v) for v in value)
+    elif isinstance(value, str):
+        values = tuple(int(part) for part in value.split("+") if part)
+    else:
+        values = (int(value),)
+    if not values or any(v < 0 or (v != 0 and v % 2 == 0) for v in values):
+        raise ValueError("context windows must be 0 or positive odd integers")
+    if 0 in values and values != (0,):
+        raise ValueError("context 0 cannot be combined with context windows")
+    if len(set(values)) != len(values):
+        raise ValueError("context window sizes must be unique")
+    return values[0] if len(values) == 1 else values
+
+
+def context_name(context) -> str:
+    """Stable compact name for a context specification, e.g. 7 or 3+7."""
+    spec = parse_context_spec(context)
+    values = (spec,) if isinstance(spec, int) else spec
+    return "+".join(str(v) for v in values)
+
+
 # ----------------------------------------------------------------------------
 # preprocessing at volume level and parameter fitting
 # ----------------------------------------------------------------------------
@@ -62,26 +89,31 @@ def normalise_volume(vol: np.ndarray, method: str = "zscore"):
     return out, brain
 
 
-def add_context(vol_n: np.ndarray, brain: np.ndarray, size: int) -> np.ndarray:
-    """Append to each modality its LOCAL MEAN over a size x size x size window.
+def add_context(vol_n: np.ndarray, brain: np.ndarray, size) -> np.ndarray:
+    """Append modality LOCAL MEAN features at one or more cubic window sizes.
 
     The mean uses brain voxels only (a normalised average), so the brain border does not bias
-    it.  A single voxel's intensity cannot separate, say, a necrotic core from CSF; its
-    surroundings can.  size = 0 returns the intensities unchanged.  Output channels: the C
-    normalised intensities followed by the C local means.
+    it. A single voxel's intensity cannot separate, say, a necrotic core from CSF; its
+    surroundings can. ``size`` may be one odd integer or a tuple such as (3, 7). A zero
+    window returns intensities unchanged. Output channels are the C intensities followed by
+    C local means for each requested window, in the order supplied.
     """
-    if not size:
+    spec = parse_context_spec(size)
+    sizes = (spec,) if isinstance(spec, int) else spec
+    if sizes == (0,):
         return vol_n
-    den = uniform_filter(brain.astype(np.float32), size=size, mode="constant")
     feats = [vol_n]
-    for c in range(vol_n.shape[-1]):
-        num = uniform_filter(vol_n[..., c], size=size, mode="constant")   # vol_n is 0 outside the brain
-        m = np.where(brain, num / np.maximum(den, 1e-6), 0.0)
-        feats.append(m[..., None].astype(np.float32))
+    for window in sizes:
+        den = uniform_filter(brain.astype(np.float32), size=window, mode="constant")
+        for c in range(vol_n.shape[-1]):
+            # vol_n is 0 outside the brain; divide by the filtered brain mask to exclude it.
+            num = uniform_filter(vol_n[..., c], size=window, mode="constant")
+            m = np.where(brain, num / np.maximum(den, 1e-6), 0.0)
+            feats.append(m[..., None].astype(np.float32))
     return np.concatenate(feats, axis=-1)
 
 
-def prepare_volume(vol: np.ndarray, norm: str = "zscore", context: int = 0):
+def prepare_volume(vol: np.ndarray, norm: str = "zscore", context=0):
     """Normalise a patient volume and (optionally) add local-mean context features.
 
     Training and testing MUST both go through this function so that features agree.
@@ -91,7 +123,7 @@ def prepare_volume(vol: np.ndarray, norm: str = "zscore", context: int = 0):
     return add_context(vol_n, brain, context), brain
 
 
-def extract_voxels(pdir, norm: str = "zscore", z_stride: int = 1, context: int = 0):
+def extract_voxels(pdir, norm: str = "zscore", z_stride: int = 1, context=0):
     """All brain voxels of one patient as (Y (n, C') float32, labels (n,) int8), optionally
     keeping only every z_stride-th slice (to save memory).  Features are computed on the whole
     volume first (so context windows see their true neighbours) and subsampled afterwards."""
@@ -148,7 +180,7 @@ def fit_models(voxel_sets, K: int = 5, healthy_components: int = 1, tumour_compo
 
 
 def fit_class_models(pdirs, norm: str = "zscore", K: int = 5, healthy_components: int = 1,
-                     tumour_components: int = 1, context: int = 0, z_stride: int = 2,
+                     tumour_components: int = 1, context=0, z_stride: int = 2,
                      verbose: bool = True):
     """Convenience: read the training patients and fit_models().  Test patients must NOT be here."""
     sets = []

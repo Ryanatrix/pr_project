@@ -32,8 +32,9 @@ from src.config import patient_dir
 from src.data_io import best_slice, list_patients, load_patient
 from src.diagnostics import effective_sample_size, split_rhat
 from src.metrics import dice, entropy, error_vs_entropy, precision_recall
-from src.mrf2d import (DEFAULT_REGIONS, fit_class_models, is_zero_beta, loglik_image, prepare_volume,
-                       region_predictions, region_probabilities, run_gibbs, softmax_marginals)
+from src.mrf2d import (DEFAULT_REGIONS, context_name, fit_class_models, is_zero_beta,
+                       loglik_image, parse_context_spec, prepare_volume, region_predictions,
+                       region_probabilities, run_gibbs, softmax_marginals)
 
 K = 5
 
@@ -60,7 +61,8 @@ def nested_levels(regions):
 def get_params(grade, test_pid, n_train, norm, M, Mt, context, refit, cache_dir):
     """Class models fitted on other patients of the same grade (cached on disk as .npz)."""
     ids = [p for p in list_patients(grade) if p != test_pid][:n_train]
-    cache = cache_dir / f"models_{grade}_{norm}_M{M}_T{Mt}_c{context}_n{len(ids)}_excl{test_pid}.npz"
+    ctx_tag = context_name(context).replace("+", "_")
+    cache = cache_dir / f"models_{grade}_{norm}_M{M}_T{Mt}_c{ctx_tag}_n{len(ids)}_excl{test_pid}.npz"
     if cache.exists() and not refit:
         d = np.load(cache)
         if list(d["ids"]) == ids:
@@ -68,7 +70,7 @@ def get_params(grade, test_pid, n_train, norm, M, Mt, context, refit, cache_dir)
             models = [(d[f"w{k}"], d[f"mu{k}"], d[f"S{k}"]) for k in range(K)]
             return models, d["pi"], ids
     print(f"fitting class models ({norm} normalisation, healthy mixture M={M}, tumour mixture "
-          f"{Mt}, context window {context}) on {len(ids)} patients: {ids}")
+          f"{Mt}, context window {context_name(context)}) on {len(ids)} patients: {ids}")
     t = time.time()
     models, pi = fit_class_models([patient_dir(grade, p) for p in ids], norm=norm, K=K,
                                   healthy_components=M, tumour_components=Mt, context=context)
@@ -97,8 +99,8 @@ def main():
                     help="Gaussians for the healthy class (see experiments/eval_classifier.py)")
     ap.add_argument("--tumour-components", type=int, default=1,
                     help="Gaussians per tumour label")
-    ap.add_argument("--context", type=int, default=0,
-                    help="window size (odd, e.g. 5) for local-mean context features; 0 = off")
+    ap.add_argument("--context", default="0",
+                    help="local-mean context window (e.g. 7) or multi-scale windows (e.g. 3+7)")
     ap.add_argument("--prior-power", type=float, default=1.0,
                     help="class prior strength: 1 = Bayes-consistent, <1 weaker")
     ap.add_argument("--chains", type=int, default=4)
@@ -108,6 +110,7 @@ def main():
     ap.add_argument("--refit", action="store_true", help="ignore the cached class models")
     ap.add_argument("--show", action="store_true")
     args = ap.parse_args()
+    args.context = parse_context_spec(args.context)
     spec = tuple(args.beta_hier) if args.beta_hier else args.beta
     label = (f"hier({', '.join(f'{x:g}' for x in spec)})" if args.beta_hier else f"beta = {args.beta:g}")
     tag = ("hier" + "_".join(f"{x:g}" for x in spec)) if args.beta_hier else f"beta{args.beta:g}"
