@@ -52,3 +52,48 @@ def precision_recall(pred: np.ndarray, truth: np.ndarray):
     precision = tp / pred.sum() if pred.sum() else 1.0
     recall = tp / truth.sum() if truth.sum() else 1.0
     return precision, recall
+
+
+def brier_score(probability: np.ndarray, target: np.ndarray, mask=None) -> float:
+    """Mean squared error of probabilistic predictions for a binary event."""
+    probability = np.asarray(probability, dtype=float)
+    target = np.asarray(target, dtype=float)
+    if probability.shape != target.shape:
+        raise ValueError("probability and target must have the same shape")
+    valid = np.ones(probability.shape, dtype=bool) if mask is None else np.asarray(mask, dtype=bool)
+    if valid.shape != probability.shape:
+        raise ValueError("mask must have the same shape as probability")
+    if not valid.any():
+        return float("nan")
+    return float(np.mean((probability[valid] - target[valid]) ** 2))
+
+
+def reliability_bins(probability: np.ndarray, target: np.ndarray, n_bins: int = 10, mask=None):
+    """Equal-width reliability bins as (lower, upper, mean_probability, observed_rate, count).
+
+    The last bin includes probability 1. Empty bins have NaN averages and count zero.
+    """
+    probability = np.asarray(probability, dtype=float)
+    target = np.asarray(target, dtype=float)
+    if probability.shape != target.shape:
+        raise ValueError("probability and target must have the same shape")
+    if n_bins < 1:
+        raise ValueError("n_bins must be positive")
+    valid = np.ones(probability.shape, dtype=bool) if mask is None else np.asarray(mask, dtype=bool)
+    if valid.shape != probability.shape:
+        raise ValueError("mask must have the same shape as probability")
+    p = probability[valid]
+    y = target[valid]
+    if np.any((p < -1e-8) | (p > 1.0 + 1e-8)):
+        raise ValueError("probabilities must lie in [0, 1]")
+    p = np.clip(p, 0.0, 1.0)
+    index = np.minimum((p * n_bins).astype(int), n_bins - 1)
+    edges = np.linspace(0.0, 1.0, n_bins + 1)
+    result = []
+    for b in range(n_bins):
+        take = index == b
+        count = int(take.sum())
+        mean_p = float(p[take].mean()) if count else float("nan")
+        observed = float(y[take].mean()) if count else float("nan")
+        result.append((float(edges[b]), float(edges[b + 1]), mean_p, observed, count))
+    return result

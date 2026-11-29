@@ -1,0 +1,5 @@
+grade,fold,patient,geometry,dice_whole,dice_core,dice_enhancing,area_max_rhat,area_min_ess,norm,healthy_components,tumour_components,context,beta_hier,chains,burn,samples
+HG,5,0026,2d,0.543000,0.242000,0.258000,1.169000,43.00,robust,12,2,7,1.0;0;0,4,80,120
+HG,5,0027,2d,0.593000,0.504000,0.540000,1.261000,41.00,robust,12,2,7,1.0;0;0,4,80,120
+HG,5,0026,3d,0.541000,0.234000,0.244000,1.131000,61.00,robust,12,2,7,1.0;0;0,4,80,120
+HG,5,0027,3d,0.592000,0.509000,0.540000,1.251000,85.00,robust,12,2,7,1.0;0;0,4,80,120
