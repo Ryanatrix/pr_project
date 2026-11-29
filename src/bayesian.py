@@ -42,7 +42,7 @@ def _sample_assignments(Y, labels, models, rng):
     return assignment
 
 
-def _sample_niw_posterior(Y, mu0, cov0, rng, kappa0=5.0, dof_offset=5.0):
+def _sample_niw_posterior(Y, mu0, cov0, rng, kappa0=10000.0, dof_offset=1000.0):
     """Draw (mean, covariance) from a Normal-Inverse-Wishart posterior.
 
     The covariance prior has expected value cov0. Its degrees of freedom are d+dof_offset;
@@ -103,7 +103,7 @@ def run_bayesian_gibbs(Y: np.ndarray, mask: np.ndarray, beta, models, pi, rng,
                        n_chains: int = 4, burn: int = 100, samples: int = 200,
                        thin: int = 1, label_sweeps_per_param: int = 1,
                        prior_power: float = 1.0, regions=None,
-                       kappa0: float = 5.0, dof_offset: float = 5.0):
+                       kappa0: float = 10000.0, dof_offset: float = 1000.0):
     """Sample labels and Gaussian parameters for one slice or a stack of 2D slices.
 
     Parameters
@@ -145,7 +145,13 @@ def run_bayesian_gibbs(Y: np.ndarray, mask: np.ndarray, beta, models, pi, rng,
 
     for chain in range(n_chains):
         params = [(w.copy(), mu.copy(), cov.copy()) for w, mu, cov in models]
-        init = np.argmax(initial_ll, axis=1) if chain == 0 else rng.integers(K, size=mask.shape)
+        if chain == 0:
+            init = np.argmax(initial_ll, axis=1)
+        else:
+            # Start chains from different plausible label fields. Uniform labels make most
+            # pixels initially tumour and can couple random parameter updates to implausible
+            # segmentations for a long time.
+            init = np.argmax(initial_ll + rng.gumbel(size=initial_ll.shape), axis=1)
         x = np.where(mask, init, -1).astype(np.int16)
 
         def transition():

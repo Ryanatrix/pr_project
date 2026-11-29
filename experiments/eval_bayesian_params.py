@@ -58,6 +58,8 @@ def main():
     ap.add_argument("grade", choices=["HG", "LG"])
     ap.add_argument("--n-train", type=int, default=10)
     ap.add_argument("--n-val", type=int, default=4)
+    ap.add_argument("--validation-patients", nargs="+", default=None,
+                    help="optional subset of the default validation IDs; test IDs are rejected")
     ap.add_argument("--norm", choices=["zscore", "robust"], default="robust")
     ap.add_argument("--healthy-components", type=int, default=12)
     ap.add_argument("--tumour-components", type=int, default=2)
@@ -72,9 +74,9 @@ def main():
     ap.add_argument("--label-sweeps-per-param", type=int, default=1,
                     help="number of label-field Gibbs sweeps between parameter updates")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--kappa0", type=float, default=5.0,
+    ap.add_argument("--kappa0", type=float, default=10000.0,
                     help="NIW prior strength for training component means")
-    ap.add_argument("--dof-offset", type=float, default=5.0,
+    ap.add_argument("--dof-offset", type=float, default=1000.0,
                     help="NIW degrees of freedom are feature_dimension + this value")
     args = ap.parse_args()
     args.context = parse_context_spec(args.context)
@@ -84,6 +86,11 @@ def main():
         sys.exit(f"need {args.n_train + args.n_val} patients but {args.grade} has {len(ids)}")
     train = ids[:args.n_train]
     val = ids[args.n_train:args.n_train + args.n_val]
+    if args.validation_patients is not None:
+        unknown = sorted(set(args.validation_patients) - set(val))
+        if unknown:
+            ap.error(f"validation-patients must be from {val}; invalid IDs: {unknown}")
+        val = args.validation_patients
     print(f"train {train}\nvalidation {val} (no test evaluation)")
     print(f"features: {args.norm}-normalised, healthy M={args.healthy_components}, "
           f"tumour M={args.tumour_components}, context={context_name(args.context)}")
@@ -101,13 +108,13 @@ def main():
                                   context=args.context, verbose=False)
 
     patient_results = []
-    all_worst_rhat, all_min_ess = [], []
+    all_area_rhat, all_area_ess, all_param_rhat, all_param_ess = [], [], [], []
     for patient_index, pid in enumerate(val):
         vol, truth, _ = load_patient(patient_dir(args.grade, pid))
         features, brain = prepare_volume(vol, args.norm, args.context)
         zs = pick_slices(truth, args.slices)
         acc = np.zeros((len(METHODS), len(DEFAULT_REGIONS), 3))
-        worst_rhat, min_ess = 1.0, float("inf")
+        worst_area_rhat, min_area_ess = 1.0, float("inf")
         class_diagnostics = []
         feature_slices, mask_slices, truth_slices = [], [], []
         print(f"  {pid}: evaluating {len(zs)} tumour slices ...")
@@ -137,19 +144,22 @@ def main():
         for q, truth_z, mask in zip(sampled["q"], truth_slices, mask_slices):
             acc[2] += counts_for(q, truth_z, mask)
         for area_trace in sampled["areas"].values():
-            worst_rhat = max(worst_rhat, split_rhat(area_trace))
-            min_ess = min(min_ess, effective_sample_size(area_trace))
+            worst_area_rhat = max(worst_area_rhat, split_rhat(area_trace))
+            min_area_ess = min(min_area_ess, effective_sample_size(area_trace))
         class_diagnostics = parameter_diagnostics(sampled["parameter_trace"])
-        for rhat, ess in class_diagnostics:
-            worst_rhat = max(worst_rhat, rhat)
-            min_ess = min(min_ess, ess)
+        worst_param_rhat = max(rhat for rhat, _ in class_diagnostics)
+        min_param_ess = min(ess for _, ess in class_diagnostics)
         dices = dice_from_counts(acc)
         patient_results.append(dices)
-        all_worst_rhat.append(worst_rhat)
-        all_min_ess.append(min_ess)
+        all_area_rhat.append(worst_area_rhat)
+        all_area_ess.append(min_area_ess)
+        all_param_rhat.append(worst_param_rhat)
+        all_param_ess.append(min_param_ess)
         print(f"    Dice none {dices[0].round(3).tolist()}, fixed {dices[1].round(3).tolist()}, "
-              f"Bayesian {dices[2].round(3).tolist()}; max R-hat {worst_rhat:.3f}, "
-              f"min ESS {min_ess:.0f}")
+              f"Bayesian {dices[2].round(3).tolist()}")
+        print(f"    area diagnostics: max R-hat {worst_area_rhat:.3f}, min ESS {min_area_ess:.0f}; "
+              f"parameter diagnostics: max R-hat {worst_param_rhat:.3f}, "
+              f"min ESS {min_param_ess:.0f}")
         if class_diagnostics:
             details = "; ".join(f"{LABEL_NAMES[k]} R-hat {r:.2f}/ESS {e:.0f}"
                                  for k, (r, e) in enumerate(class_diagnostics))
@@ -161,9 +171,10 @@ def main():
     print("\nVALIDATION patient-level Dice, mean +/- std (whole / core / enhancing)")
     for method, mean, std in zip(METHODS, means, stds):
         print(f"  {method:>20}: " + " / ".join(f"{m:.3f} +/- {s:.3f}" for m, s in zip(mean, std)))
-    print(f"\nworst max R-hat across validation slices: {max(all_worst_rhat):.3f}")
-    print(f"minimum ESS across validation slices: {min(all_min_ess):.0f} "
-          f"of {args.chains * args.samples}")
+    print(f"\nworst area R-hat across validation patients: {max(all_area_rhat):.3f}; "
+          f"minimum area ESS {min(all_area_ess):.0f} of {args.chains * args.samples}")
+    print(f"worst parameter R-hat across validation patients: {max(all_param_rhat):.3f}; "
+          f"minimum parameter ESS {min(all_param_ess):.0f} of {args.chains * args.samples}")
     print(f"elapsed {time.time() - started:.0f}s")
 
 
