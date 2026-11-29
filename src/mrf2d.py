@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import numpy as np
 from scipy.linalg import solve_triangular
+from scipy.ndimage import uniform_filter
 from scipy.special import logsumexp
 from sklearn.mixture import GaussianMixture
 
@@ -61,23 +62,55 @@ def normalise_volume(vol: np.ndarray, method: str = "zscore"):
     return out, brain
 
 
-def extract_voxels(pdir, norm: str = "zscore", z_stride: int = 1):
-    """All brain voxels of one patient as (Y (n, C) float32, labels (n,) int8), optionally
-    keeping only every z_stride-th slice (to save memory)."""
+def add_context(vol_n: np.ndarray, brain: np.ndarray, size: int) -> np.ndarray:
+    """Append to each modality its LOCAL MEAN over a size x size x size window.
+
+    The mean uses brain voxels only (a normalised average), so the brain border does not bias
+    it.  A single voxel's intensity cannot separate, say, a necrotic core from CSF; its
+    surroundings can.  size = 0 returns the intensities unchanged.  Output channels: the C
+    normalised intensities followed by the C local means.
+    """
+    if not size:
+        return vol_n
+    den = uniform_filter(brain.astype(np.float32), size=size, mode="constant")
+    feats = [vol_n]
+    for c in range(vol_n.shape[-1]):
+        num = uniform_filter(vol_n[..., c], size=size, mode="constant")   # vol_n is 0 outside the brain
+        m = np.where(brain, num / np.maximum(den, 1e-6), 0.0)
+        feats.append(m[..., None].astype(np.float32))
+    return np.concatenate(feats, axis=-1)
+
+
+def prepare_volume(vol: np.ndarray, norm: str = "zscore", context: int = 0):
+    """Normalise a patient volume and (optionally) add local-mean context features.
+
+    Training and testing MUST both go through this function so that features agree.
+    Returns (features (Z, H, W, C'), brain (Z, H, W) bool); C' = 4 or 8.
+    """
+    vol_n, brain = normalise_volume(vol, norm)
+    return add_context(vol_n, brain, context), brain
+
+
+def extract_voxels(pdir, norm: str = "zscore", z_stride: int = 1, context: int = 0):
+    """All brain voxels of one patient as (Y (n, C') float32, labels (n,) int8), optionally
+    keeping only every z_stride-th slice (to save memory).  Features are computed on the whole
+    volume first (so context windows see their true neighbours) and subsampled afterwards."""
     vol, truth, _ = load_patient(pdir)
-    vol, brain = normalise_volume(vol, norm)
+    vol, brain = prepare_volume(vol, norm, context)
     sel = brain[::z_stride]
     return vol[::z_stride][sel], truth[::z_stride][sel].astype(np.int8)
 
 
-def fit_models(voxel_sets, K: int = 5, healthy_components: int = 1, ridge: float = 1e-3,
-               max_healthy: int = 300_000, seed: int = 0):
+def fit_models(voxel_sets, K: int = 5, healthy_components: int = 1, tumour_components: int = 1,
+               ridge: float = 1e-3, max_healthy: int = 300_000, max_tumour: int = 200_000,
+               seed: int = 0):
     """Fit the class-conditional intensity models from LABELLED training voxels.
 
     voxel_sets: list of (Y (n, C), labels (n,)) from the training patients only.
-    Every tumour label gets one Gaussian.  Label 0 (healthy tissue) gets a mixture of
-    `healthy_components` Gaussians (grey matter, white matter, CSF, ... are different
-    intensity populations); with 1 component this is the plain single-Gaussian model.
+    Label 0 (healthy tissue) gets a mixture of `healthy_components` Gaussians (grey matter,
+    white matter, CSF, ... are different intensity populations); every tumour label gets a
+    mixture of `tumour_components` Gaussians (tumour tissue is heterogeneous too).  With 1
+    component this is a plain single Gaussian.
 
     Returns  models: list of K tuples (weights (M,), means (M, C), covariances (M, C, C))
              pi:     (K,) label frequencies in the brain (the class prior).
@@ -99,8 +132,12 @@ def fit_models(voxel_sets, K: int = 5, healthy_components: int = 1, ridge: float
     models = []
     for k in range(K):
         Yk = np.concatenate(parts[k])
-        if k == 0 and healthy_components > 1:
-            gm = GaussianMixture(healthy_components, covariance_type="full", reg_covar=ridge,
+        M = healthy_components if k == 0 else tumour_components
+        if M > 1 and len(Yk) >= 50 * M:
+            cap = max_healthy if k == 0 else max_tumour
+            if len(Yk) > cap:
+                Yk = Yk[rng.choice(len(Yk), cap, replace=False)]
+            gm = GaussianMixture(M, covariance_type="full", reg_covar=ridge,
                                  random_state=seed, max_iter=200).fit(Yk)
             models.append((gm.weights_, gm.means_, gm.covariances_))
         else:
@@ -111,14 +148,16 @@ def fit_models(voxel_sets, K: int = 5, healthy_components: int = 1, ridge: float
 
 
 def fit_class_models(pdirs, norm: str = "zscore", K: int = 5, healthy_components: int = 1,
-                     z_stride: int = 2, verbose: bool = True):
+                     tumour_components: int = 1, context: int = 0, z_stride: int = 2,
+                     verbose: bool = True):
     """Convenience: read the training patients and fit_models().  Test patients must NOT be here."""
     sets = []
     for pdir in pdirs:
-        sets.append(extract_voxels(pdir, norm, z_stride))
+        sets.append(extract_voxels(pdir, norm, z_stride, context))
         if verbose:
             print(f"  read {pdir.name}")
-    return fit_models(sets, K=K, healthy_components=healthy_components)
+    return fit_models(sets, K=K, healthy_components=healthy_components,
+                      tumour_components=tumour_components)
 
 
 def loglik_points(Ym: np.ndarray, models, pi, prior_power: float = 1.0) -> np.ndarray:
@@ -198,13 +237,52 @@ def neighbour_counts(onehot: np.ndarray) -> np.ndarray:
     return n
 
 
+def is_zero_beta(beta) -> bool:
+    """True when the spatial prior is switched off (beta = 0, or all three nested betas = 0)."""
+    return bool(np.all(np.asarray(beta, dtype=float) == 0))
+
+
+def smoothness_logits(counts: np.ndarray, beta, regions=None) -> np.ndarray:
+    """Contribution of the spatial prior to each label's log-conditional, shape (K, H, W).
+
+    counts[k] = number of 4-neighbours currently labelled k (inside the brain).
+
+    beta = float:   ordinary Potts,   beta * 1[x_i = x_j]         ->  beta * counts[k]
+    beta = (b_whole, b_core, b_enh): HIERARCHICAL Potts, one smoothness per nested region,
+
+        energy of a neighbour pair = b_whole * 1[both in / both out of 'whole']
+                                   + b_core  * 1[both in / both out of 'core']
+                                   + b_enh   * 1[both in / both out of 'enhancing']
+
+    so the tumour/healthy boundary, the core boundary and the enhancing boundary can each be
+    smoothed by a different amount (thin enhancing rings need much less than the whole tumour).
+    A pair that agrees at a level is rewarded; the term for label k counts the neighbours that
+    are on the same side as k at that level.
+    """
+    if np.isscalar(beta):
+        return beta * counts
+    regions = DEFAULT_REGIONS if regions is None else regions
+    total = counts.sum(axis=0)
+    out = np.zeros_like(counts)
+    for b, name in zip(beta, ("whole", "core", "enhancing")):
+        if b == 0:
+            continue
+        labs = list(regions[name])
+        n_in = counts[labs].sum(axis=0)          # neighbours inside this region
+        n_out = total - n_in                     # neighbours outside it
+        for k in range(counts.shape[0]):
+            out[k] += b * (n_in if k in labs else n_out)
+    return out
+
+
 def _parity_masks(mask: np.ndarray):
     ii, jj = np.indices(mask.shape)
     return [((ii + jj) % 2 == p) & mask for p in (0, 1)]
 
 
-def gibbs_sweep(x: np.ndarray, ll: np.ndarray, beta: float, parities, rng) -> np.ndarray:
+def gibbs_sweep(x: np.ndarray, ll: np.ndarray, beta, parities, rng) -> np.ndarray:
     """One exact Gibbs sweep (both checkerboard colours), in place.
+    beta is a float (Potts) or a tuple (b_whole, b_core, b_enh) (hierarchical Potts).
 
     Sampling from a softmax is done with the Gumbel-max trick:
     argmax_k (logit_k + Gumbel noise) has probability softmax(logit)_k.
@@ -212,13 +290,13 @@ def gibbs_sweep(x: np.ndarray, ll: np.ndarray, beta: float, parities, rng) -> np
     K = ll.shape[0]
     for par in parities:
         onehot = np.stack([(x == k) for k in range(K)]).astype(np.float32)   # all-0 outside brain
-        logits = ll + beta * neighbour_counts(onehot)
+        logits = ll + smoothness_logits(neighbour_counts(onehot), beta)
         new = np.argmax(logits + rng.gumbel(size=logits.shape).astype(np.float32), axis=0)
         x[par] = new[par]
     return x
 
 
-def run_gibbs(ll: np.ndarray, beta: float, mask: np.ndarray, rng, n_chains: int = 4,
+def run_gibbs(ll: np.ndarray, beta, mask: np.ndarray, rng, n_chains: int = 4,
               burn: int = 100, samples: int = 200, thin: int = 1, regions=None):
     """Run several chains from over-dispersed starts and accumulate posterior summaries.
 

@@ -9,7 +9,8 @@ import numpy as np
 from scipy.stats import multivariate_normal as mvn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.mrf2d import fit_models, loglik_points, region_predictions, region_probabilities
+from src.mrf2d import (add_context, fit_models, loglik_points, region_predictions,
+                       region_probabilities)
 
 
 def _toy_voxels(rng, n=6000):
@@ -64,7 +65,39 @@ def test_region_rule_is_nested_and_recovers_split_tumour_mass():
     assert np.allclose(pr["whole"], 1 - q[0])
 
 
+def test_context_features_are_local_means_inside_the_brain():
+    rng = np.random.default_rng(0)
+    brain = np.zeros((7, 9, 9), bool)
+    brain[1:6, 1:8, 1:8] = True
+    vol = (rng.normal(size=(7, 9, 9, 2)) * brain[..., None]).astype(np.float32)   # 0 outside the brain
+    f = add_context(vol, brain, 3)
+    assert f.shape == (7, 9, 9, 4)
+    assert np.allclose(f[..., :2], vol)                          # own intensities unchanged
+    assert np.all(f[~brain] == 0)                                # nothing outside the brain
+    z, y, x = 3, 4, 4                                            # interior voxel: plain 3x3x3 mean
+    assert np.isclose(f[z, y, x, 2], vol[z-1:z+2, y-1:y+2, x-1:x+2, 0].mean(), atol=1e-5)
+    z, y, x = 1, 1, 1                                            # brain corner: average of brain voxels only
+    w, b = vol[0:3, 0:3, 0:3, 1], brain[0:3, 0:3, 0:3]
+    assert np.isclose(f[z, y, x, 3], w.sum() / b.sum(), atol=1e-5)
+    assert np.array_equal(add_context(vol, brain, 0), vol)       # size 0 = no context
+
+
+def test_tumour_mixture_components_are_fitted():
+    rng = np.random.default_rng(2)
+    healthy = rng.normal(size=(3000, 4))
+    tumour = np.concatenate([rng.normal(size=(1500, 4)) + 4, rng.normal(size=(1500, 4)) - 4])
+    Y = np.concatenate([healthy, tumour])
+    t = np.concatenate([np.zeros(3000, np.int8), np.ones(3000, np.int8)])
+    models, pi = fit_models([(Y, t)], K=2, healthy_components=1, tumour_components=2)
+    assert len(models[0][0]) == 1 and len(models[1][0]) == 2
+    one, _ = fit_models([(Y, t)], K=2, healthy_components=1, tumour_components=1)
+    acc = lambda m: (loglik_points(Y, m, pi).argmax(axis=0) == t).mean()
+    assert acc(models) > acc(one)                                # two bumps are better modelled by two Gaussians
+
+
 if __name__ == "__main__":
     test_single_gaussian_loglik_matches_scipy();               print("loglik vs scipy               OK")
     test_healthy_mixture_classifies_better_than_one_gaussian(); print("healthy mixture beats 1 Gauss OK")
     test_region_rule_is_nested_and_recovers_split_tumour_mass(); print("region rule nested/split mass  OK")
+    test_context_features_are_local_means_inside_the_brain(); print("context features               OK")
+    test_tumour_mixture_components_are_fitted();             print("tumour mixture components      OK")
