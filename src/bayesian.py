@@ -72,7 +72,7 @@ def _sample_niw_posterior(Y, mu0, cov0, rng, kappa0=10000.0, dof_offset=1000.0):
 
 
 def _sample_parameters(Y, labels, assignments, prior_models, rng,
-                       kappa0=5.0, dof_offset=5.0):
+                       kappa0=10000.0, dof_offset=1000.0):
     """Sample all class/component Gaussian parameters from their NIW posteriors."""
     sampled = []
     for k, (weights, means0, covs0) in enumerate(prior_models):

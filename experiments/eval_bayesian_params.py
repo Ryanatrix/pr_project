@@ -109,7 +109,9 @@ def main():
 
     patient_results = []
     all_area_rhat, all_area_ess, all_param_rhat, all_param_ess = [], [], [], []
-    for patient_index, pid in enumerate(val):
+    for pid in val:
+        # Seeds tied to the patient ID make subset runs exactly comparable to full validation.
+        patient_key = int(pid) if pid.isdigit() else sum(ord(ch) for ch in pid)
         vol, truth, _ = load_patient(patient_dir(args.grade, pid))
         features, brain = prepare_volume(vol, args.norm, args.context)
         zs = pick_slices(truth, args.slices)
@@ -124,7 +126,7 @@ def main():
             acc[0] += counts_for(softmax_marginals(ll, mask), truth[z], mask)
 
             fixed = run_gibbs(ll, tuple(args.beta_hier), mask,
-                              np.random.default_rng(args.seed + 1000 * patient_index + slice_index),
+                              np.random.default_rng(args.seed + 1000 * patient_key + slice_index),
                               n_chains=args.chains,
                               burn=args.burn * args.label_sweeps_per_param,
                               samples=args.samples, thin=args.label_sweeps_per_param)
@@ -137,7 +139,7 @@ def main():
         # per-slice label fields remain independent except through those shared parameters.
         sampled = run_bayesian_gibbs(
             np.stack(feature_slices), np.stack(mask_slices), tuple(args.beta_hier), models, pi,
-            np.random.default_rng(args.seed + 100000 + patient_index),
+            np.random.default_rng(args.seed + 100000 + patient_key),
             n_chains=args.chains, burn=args.burn, samples=args.samples, thin=args.thin,
             label_sweeps_per_param=args.label_sweeps_per_param,
             prior_power=args.prior_power, kappa0=args.kappa0, dof_offset=args.dof_offset)
