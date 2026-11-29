@@ -312,7 +312,7 @@ def _parity_masks(mask: np.ndarray):
     return [((ii + jj) % 2 == p) & mask for p in (0, 1)]
 
 
-def gibbs_sweep(x: np.ndarray, ll: np.ndarray, beta, parities, rng) -> np.ndarray:
+def gibbs_sweep(x: np.ndarray, ll: np.ndarray, beta, parities, rng, regions=None) -> np.ndarray:
     """One exact Gibbs sweep (both checkerboard colours), in place.
     beta is a float (Potts) or a tuple (b_whole, b_core, b_enh) (hierarchical Potts).
 
@@ -322,7 +322,7 @@ def gibbs_sweep(x: np.ndarray, ll: np.ndarray, beta, parities, rng) -> np.ndarra
     K = ll.shape[0]
     for par in parities:
         onehot = np.stack([(x == k) for k in range(K)]).astype(np.float32)   # all-0 outside brain
-        logits = ll + smoothness_logits(neighbour_counts(onehot), beta)
+        logits = ll + smoothness_logits(neighbour_counts(onehot), beta, regions=regions)
         new = np.argmax(logits + rng.gumbel(size=logits.shape).astype(np.float32), axis=0)
         x[par] = new[par]
     return x
