@@ -1,3 +1,0 @@
-import {FileBlob,PresentationFile} from 'file:///C:/Program%20Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/@oai/artifact-tool/dist/artifact_tool.mjs';
-const p=await PresentationFile.importPptx(await FileBlob.load('C:/Users/rohan/Downloads/BRATS_MRF_MCMC_Presentation_redesigned.pptx'));
-for(let i=0;i<p.slides.items.length;i++){const s=p.slides.items[i]; if(s.tables.items.length){console.log('slide',i+1,'layoutId',s.layoutId); const t=s.tables.items[0]; for(let r=0;r<Math.min(2,t.rows.length);r++){let a=[];for(let c=0;c<t.columns.length;c++){const x=t.getCell(r,c);a.push({value:x.value,fill:x.fill,style:x.text?.style});}console.log(JSON.stringify(a));}}}
