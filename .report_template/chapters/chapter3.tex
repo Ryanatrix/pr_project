@@ -1,0 +1,48 @@
+
+% Header and Footer Configuration for the Chapter
+\pagestyle{fancy}    % Apply fancy page style
+\fancyhf{}           % Clear all default header and footer settings
+
+% Header Left - Chapter Name
+\fancyhead[L]{SYSTEM SPECIFICATIONS}  
+% Header Right - Month, Year
+\fancyhead[R]{ Month, Year}   
+
+
+% Footer Left - Department Name
+\fancyfoot[L]{Dept. of CSE, ASC, Bengaluru}        
+% Footer Right - Page number
+\fancyfoot[R]{Page \thepage}     
+                       
+
+% Remove header line
+\renewcommand{\headrulewidth}{0pt}
+
+% Force header and footer for the current page and all following pages in this chapter
+\thispagestyle{fancy}
+
+% Chapter Content
+\section{title of first section in this chapter}
+
+
+
+\textcolor{red}{
+    Chapter name to be included in the left side of the header. \\
+}
+
+% Bold, large, and red text
+\textcolor{red}{
+    \textbf{\Large All figures must be numbered and titled. \\ 
+    All figures should be referred and explained in detail.}
+}
+    figures can be added like
+
+    \graphicspath{ {./images/} }
+\begin{figure*}[h!]\vspace*{4pt}
+%\centerline{\includegraphics{fx1}\hspace*{5mm}\includegraphics{fx1}}
+\centerline{\includegraphics[height=5cm, width=5cm]{images/bio.jpg}}
+\caption{add fig name}
+\label{FIG:featall}
+\end{figure*}
+
+

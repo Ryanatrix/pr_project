@@ -1,0 +1,14 @@
+\section{Probabilistic image segmentation}
+MRF segmentation represents each image location by a random label whose conditional distribution depends on the observed image and neighbouring labels. This captures the preference for locally coherent regions while retaining voxel-level evidence. Gibbs sampling repeatedly draws each label from its full conditional; multiple chains allow convergence to be assessed rather than assumed.
+
+\section{Uncertainty in MRF segmentation}
+Awate, Garg, and Jena study uncertainty estimation for MRF segmentation and discuss the challenges of sampling strongly coupled label fields \cite{awate2019uncertainty}. This project follows the general use of posterior samples to estimate label probabilities and uncertainty. It uses ordinary Gibbs sampling with diagnostics; it does not implement the paper's FA-BC perfect sampler.
+
+\section{Bayesian segmentation with parameter uncertainty}
+Iglesias, Sabuncu, and Van Leemput show how Monte Carlo methods can account for uncertainty in segmentation parameters as well as latent labels \cite{iglesias2013improved}. The project explored conjugate Gaussian parameter updates in a validation experiment after developing its fixed-likelihood model. Those parameter-sampling experiments are not part of the current full-volume 2D/3D cross-validation pilot, which uses fixed fitted class models.
+
+\section{BRATS and nested regions}
+The BRATS benchmark established a multimodal MRI setting and standard nested tumour regions for comparing segmentation methods \cite{menze2015brats}. The nested whole, core, and enhancing regions in this project are derived from the supplied expert labels. Patient identity, rather than individual slices, is the unit of separation for the main training, validation, and test protocol.
+
+\section{Positioning of this project}
+The project emphasizes transparent probabilistic inference and diagnostics rather than a neural segmentation benchmark. It combines class-conditional Gaussian mixtures with local context and a Potts-type spatial prior, then samples the hidden label field. Its practical contribution is an end-to-end course-scale implementation; its main limitations are small cohort size, class overlap, slow sampling, and sensitivity to convergence.

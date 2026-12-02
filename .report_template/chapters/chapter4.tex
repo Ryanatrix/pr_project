@@ -1,0 +1,39 @@
+
+% Header and Footer Configuration for the Chapter
+\pagestyle{fancy}    % Apply fancy page style
+\fancyhf{}           % Clear all default header and footer settings
+
+% Header Left - Chapter Name
+\fancyhead[L]{SYSTEM DESIGN}  
+% Header Right - Month, Year
+\fancyhead[R]{ Month, Year}   
+
+
+% Footer Left - Department Name
+\fancyfoot[L]{Dept. of CSE, ASC, Bengaluru}        
+% Footer Right - Page number
+\fancyfoot[R]{Page \thepage}     
+                                             
+
+% Remove header line
+\renewcommand{\headrulewidth}{0pt}
+
+% Force header and footer for the current page and all following pages in this chapter
+\thispagestyle{fancy}
+
+% Chapter Content
+
+% Large bold black text
+\textbf{\large{
+    Any architectural diagram is a must… \\
+    Low level Design with description. \\
+    High Level Design with description. \\
+}}
+
+% Red text for the next part
+\textcolor{red}{
+    \textbf{\large{
+        All figures must be numbered and titled. \\
+        All figures should be referred and explained in detail.
+    }}
+}

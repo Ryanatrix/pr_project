@@ -1,0 +1,14 @@
+\section{Functional requirements}
+The system must load four aligned MRI volumes and expert labels; identify the brain mask; normalize modalities; construct context features; fit class models on training patients; calculate per-label log likelihoods; sample labels using Gibbs updates; derive nested-region decisions and uncertainty; compute Dice and diagnostic summaries; and save figures and machine-readable experiment output.
+
+\section{Data requirements}
+BRATS 2013 patient data are stored as MetaIO \texttt{.mha} volumes. Each patient contains FLAIR, T1, T1-contrast, T2, and an expert label volume. Data are not committed to the repository. The loader matches files by modality and label patterns and verifies compatible volume shapes.
+
+\section{Software and hardware}
+The implementation uses Python with NumPy, SciPy, SimpleITK, scikit-learn, and Matplotlib. Experiments are command-line programs under \texttt{experiments/}; model and sampler modules are under \texttt{src/}. Runtime depends strongly on the number of brain voxels, chains, sweeps, and neighbourhood geometry. Full-volume Gibbs inference is substantially slower than a single-slice demonstration.
+
+\section{Evaluation requirements}
+Metrics include Dice for whole, core, and enhancing regions; precision and recall where appropriate; split R-hat and ESS for area traces; posterior entropy; and credible intervals for region area. For multi-slice or volume evaluation, overlap counts are pooled before computing Dice to avoid degenerate empty-slice scores.
+
+\section{Data partitioning}
+The established HG protocol uses patients 0001--0010 for training, 0011--0014 for validation, and 0015, 0022, 0024, and 0025 for test. Model choices are based on validation. The current CV pilot excludes these previously used HG patients, leaving a reduced cohort; therefore it is not the all-20-patient evaluation originally proposed. A leakage-free estimate over the full cohort requires nested cross-validation.

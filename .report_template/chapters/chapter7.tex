@@ -1,0 +1,32 @@
+
+% Header and Footer Configuration for the Chapter
+\pagestyle{fancy}    % Apply fancy page style
+\fancyhf{}           % Clear all default header and footer settings
+
+% Header Left - Chapter Name
+\fancyhead[L]{RESULTS AND ANALYSIS}  
+% Header Right - Month, Year
+\fancyhead[R]{ Month, Year}   
+
+
+% Footer Left - Department Name
+\fancyfoot[L]{Dept. of CSE, ASC, Bengaluru}        
+% Footer Right - Page number
+\fancyfoot[R]{Page \thepage}     
+                                            
+
+% Remove header line
+\renewcommand{\headrulewidth}{0pt}
+
+% Force header and footer for the current page and all following pages in this chapter
+\thispagestyle{fancy}
+
+% Chapter Content
+% Small, bold, red text
+\textcolor{red}{
+    \textbf{\small{
+        Chapter name to be included in the left side of the header.
+
+       The results and the snapshots are to be added and explained here
+    }}
+}

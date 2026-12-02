@@ -1,0 +1,14 @@
+\section{Background}
+Brain-tumour delineation in MRI is difficult because tumour appearance varies between patients, tumour subregions overlap in intensity, and their boundaries are spatially irregular. BRATS provides four co-registered modalities and expert annotations, making it possible to study how image evidence and spatial structure can be combined probabilistically. This project formulates segmentation as inference in a hidden MRF and uses Gibbs sampling to approximate the posterior distribution over voxel labels.
+
+\section{Problem statement}
+For each voxel in the brain mask, infer one of five classes: healthy tissue, necrosis, edema, non-enhancing tumour, or enhancing tumour. The derived evaluation regions are nested: whole tumour contains labels 1--4, core contains labels 1, 3, and 4, and enhancing tumour is label 4. The model should produce both a segmentation and a measure of uncertainty, and its sampler should be assessed with convergence diagnostics.
+
+\section{Objectives}
+The objectives are to implement and validate a Gibbs sampler for a Potts MRF; build a multimodal class-likelihood model from training patients; compare likelihood and spatial-prior choices on held-out validation patients; quantify uncertainty from posterior samples; compare 2D and 3D neighbourhoods; and communicate the model's strengths and limitations without treating small-cohort results as conclusive.
+
+\section{Scope and constraints}
+The project uses the BRATS 2013 MetaIO data format and patient-level splits. The primary experiments use five labels and four MRI modalities. No deep-learning architecture is used. Gaussian mixtures are parametric probability distributions estimated from training data; MCMC samples labels from the specified posterior. A separate 3D extension and patient-level cross-validation pilot have been added, but the current pilot chains are too short for reliable final estimates.
+
+\section{Contributions}
+The implementation includes 1D exact-posterior comparisons, 2D checkerboard Gibbs sampling, hierarchical region smoothness, real-data likelihood and prior ablations, posterior uncertainty summaries, a 3D six-neighbour sampler, and a basic user interface. Tiny-grid brute-force comparisons verify the conditional updates. The primary empirical finding is that local context and class mixtures improved validation segmentation more than spatial smoothing did.

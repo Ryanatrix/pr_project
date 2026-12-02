@@ -1,0 +1,31 @@
+
+% Header and Footer Configuration for the Chapter
+\pagestyle{fancy}    % Apply fancy page style
+\fancyhf{}           % Clear all default header and footer settings
+
+% Header Left - Chapter Name
+\fancyhead[L]{SYSTEM TESTING}  
+% Header Right - Month, Year
+\fancyhead[R]{ Month, Year}   
+
+
+% Footer Left - Department Name
+\fancyfoot[L]{Dept. of CSE, ASC, Bengaluru}        
+% Footer Right - Page number
+\fancyfoot[R]{Page \thepage}     
+                                             
+
+% Remove header line
+\renewcommand{\headrulewidth}{0pt}
+
+% Force header and footer for the current page and all following pages in this chapter
+\thispagestyle{fancy}
+
+% Chapter Content
+% Small, bold, red text
+\textcolor{red}{
+    \textbf{\small{
+               Add the test cases pertaining to the JFLAP implementation and the GUI implementation. 
+    }}
+}
+

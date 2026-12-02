@@ -1,0 +1,46 @@
+% Header and Footer Configuration for the Chapter
+\pagestyle{fancy}    % Apply fancy page style
+\fancyhf{}           % Clear all default header and footer settings
+
+% Header Left - Chapter Name
+\fancyhead[L]{LITERATURE REVIEW}  
+% Header Right - Month, Year
+\fancyhead[R]{ Month, Year}   
+
+
+% Footer Left - Department Name
+\fancyfoot[L]{Dept. of CSE, ASC, Bengaluru}        
+% Footer Right - Page number
+\fancyfoot[R]{Page \thepage}                       
+
+% Remove header line
+\renewcommand{\headrulewidth}{0pt}
+
+% Force header and footer for the current page and all following pages in this chapter
+\thispagestyle{fancy}
+
+% Chapter Content
+\section{title of first section in this chapter}
+A literature review is much more than a list of separate reviews of articles and books. They are common and very important in the sciences. A literature review is a critical, analytical summary and synthesis of the current knowledge of a topic. It should compare and relate different theories, findings, and so on, rather than just summarize them individually. It should also have a particular focus or theme to organize the review.
+
+The references should be included in mybib.bib file and should be cited as \cite{104blum1993self}.
+
+\section{second section if any}
+% Content for the second section
+
+\section{third section if any}
+% Content for the third section
+
+\section{fourth section if any}
+% Content for the fourth section
+
+\section{fifth section if any}
+% Content for the fifth section
+
+\textcolor{red}{
+  {\bfseries{  All figures must be numbered and titled. \\
+    All figures should be referred and explained in detail. }\\
+    \vspace{0.5cm}}
+    Chapter name to be included in the left side of the header.
+}
+
